@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -90,6 +91,22 @@ def test_time_grain_and_filters(model, con):
         JOIN customers c USING (customer_id) WHERE o.channel = 'App' AND c.city IN ('Riyadh', 'Jeddah')
         GROUP BY 1"""))
     assert {k[0]: v["orders"] for k, v in got.items()} == truth
+
+
+def test_bigquery_dialect_uses_bigquery_time_grain_and_null_safe_join(model):
+    q = Query(["orders", "collected"], ["order_month"],
+              [("order_month", "=", date(2025, 1, 1))])
+    sql = compile_query(model, q, dialect="bigquery")
+
+    assert "DATE_TRUNC(CAST(orders.order_date AS DATE), MONTH) AS order_month" in sql
+    assert "WHERE DATE_TRUNC(CAST(orders.order_date AS DATE), MONTH) = DATE '2025-01-01'" in sql
+    assert "keys.order_month IS NOT DISTINCT FROM agg_orders.order_month" in sql
+    assert "CAST(date_trunc('month', orders.order_date) AS DATE)" not in sql
+
+
+def test_compile_query_rejects_unknown_dialect(model):
+    with pytest.raises(ModelError, match="Unsupported SQL dialect"):
+        compile_query(model, Query(["orders"]), dialect="mysql")
 
 
 def test_dimension_from_two_measure_tables_lines_up(model, con):

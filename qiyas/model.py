@@ -72,10 +72,12 @@ class Dimension:
     time_grain: str | None = None
     label: dict = field(default_factory=dict)
 
-    def expression(self, alias: str) -> str:
+    def expression(self, alias: str, dialect: str = "duckdb") -> str:
         col = f"{alias}.{self.sql}" if _IDENT.match(self.sql) else re.sub(
             r"\{(\w+)\}", lambda m: f"{alias}.{m.group(1)}", self.sql)
         if self.time_grain:
+            if dialect == "bigquery":
+                return f"DATE_TRUNC(CAST({col} AS DATE), {self.time_grain.upper()})"
             return f"CAST(date_trunc('{self.time_grain}', {col}) AS DATE)"
         return col
 

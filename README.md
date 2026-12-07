@@ -147,7 +147,8 @@ q = Query.from_dict({
     "dimensions": ["order_month"],
     "filters": {"channel": "App", "city": ["Riyadh", "Jeddah"]},
 })
-sql = compile_query(model, q)            # run it anywhere that speaks DuckDB or PostgreSQL SQL
+sql = compile_query(model, q)            # DuckDB / PostgreSQL SQL by default
+sql_bigquery = compile_query(model, q, dialect="bigquery")
 
 con = duckdb.connect("warehouse.duckdb")
 html = to_html(model, run(model, q, con), title="App orders", lang="ar")
@@ -159,7 +160,7 @@ The test suite builds the sample data in DuckDB and checks every compiled number
 
 ## Scope and limits
 
-- SQL output targets **DuckDB and PostgreSQL** (`date_trunc`, `IS NOT DISTINCT FROM`). Other dialects need small changes; contributions welcome.
+- SQL output targets **DuckDB and PostgreSQL** by default. Pass `dialect="bigquery"` for BigQuery date-grain syntax; null-safe dimension joins use `IS NOT DISTINCT FROM` in all three dialects. Other dialects need small changes; contributions welcome.
 - Relationships are **many-to-one**. Many-to-many needs a bridge table and is refused rather than guessed.
 - Measures are additive at their own table. Ratios (`revenue / orders`) and time comparisons (this month vs last) are on the roadmap.
 - Allocating a measure down to a finer level (cash by product) is deliberately not done. That needs a business rule, not an engine.

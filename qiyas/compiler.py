@@ -85,10 +85,10 @@ def _join_tree(model: Model, base: str, targets: set[str]) -> list[Relationship]
     return joins
 
 
-def _filter_sql(model: Model, alias_of, flt) -> str:
+def _filter_sql(model: Model, alias_of, flt, dialect: str = "duckdb") -> str:
     dim, op, val = flt
     d = model.dimensions[dim]
-    expr = d.expression(alias_of(d.table))
+    expr = d.expression(alias_of(d.table), dialect)
     op = op.lower()
     if op in ("in", "not in"):
         vals = val if isinstance(val, (list, tuple, set)) else [val]
@@ -98,8 +98,11 @@ def _filter_sql(model: Model, alias_of, flt) -> str:
     return f"{expr} {op.upper()} {literal(val)}"
 
 
-def compile_query(model: Model, q: Query) -> str:
-    """Return SQL (DuckDB / PostgreSQL) for the query."""
+def compile_query(model: Model, q: Query, dialect: str = "duckdb") -> str:
+    """Return SQL for DuckDB, PostgreSQL, or BigQuery."""
+    dialect = dialect.lower()
+    if dialect not in {"duckdb", "postgres", "postgresql", "bigquery"}:
+        raise ModelError(f"Unsupported SQL dialect {dialect!r}. Use duckdb, postgres, or bigquery")
     _check(model, q)
     groups: dict[str, list[str]] = {}
     for m in q.measures:
@@ -119,7 +122,7 @@ def compile_query(model: Model, q: Query) -> str:
                 f"Use a dimension that {table} rolls up to, or add a relationship.")
         joins = _join_tree(model, table, targets)
         alias = lambda t: t  # noqa: E731  (each table appears once in an upward tree)
-        select = [f"{model.dimensions[d].expression(alias(model.dimensions[d].table))} AS {d}"
+        select = [f"{model.dimensions[d].expression(alias(model.dimensions[d].table), dialect)} AS {d}"
                   for d in q.dimensions]
         select += [f"{model.measures[m].expression(alias(table))} AS {m}" for m in measures]
         lines = [f"  SELECT {', '.join(select)}",
@@ -128,7 +131,8 @@ def compile_query(model: Model, q: Query) -> str:
             lines.append(f"  LEFT JOIN {model.tables[r.parent].source} AS {r.parent} "
                          f"ON {r.child}.{r.child_key} = {r.parent}.{r.parent_key}")
         if q.filters:
-            lines.append("  WHERE " + "\n    AND ".join(_filter_sql(model, alias, f) for f in q.filters))
+            lines.append("  WHERE " + "\n    AND ".join(
+                _filter_sql(model, alias, f, dialect) for f in q.filters))
         if q.dimensions:
             lines.append("  GROUP BY " + ", ".join(str(i + 1) for i in range(len(q.dimensions))))
         ctes.append((f"agg_{table}", "\n".join(lines)))
