@@ -1,0 +1,20 @@
+# One row per Gregorian date in dim_date, as in gulf-date-dim.
+tables:
+  orders:   {primary_key: order_id}
+  dim_date: {primary_key: date}
+
+relationships:
+  - orders.order_date -> dim_date.date
+
+measures:
+  orders:
+    table: orders
+    agg: count
+    format: integer
+    label: {en: Orders, ar: الطلبات}
+
+dimensions:
+  hijri_month:
+    table: dim_date
+    sql: "CAST({hijri_year} AS VARCHAR) || '-' || LPAD(CAST({hijri_month} AS VARCHAR), 2, '0')"
+    label: {en: Hijri month, ar: الشهر الهجري}

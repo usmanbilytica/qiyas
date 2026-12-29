@@ -92,6 +92,25 @@ def test_time_grain_and_filters(model, con):
     assert {k[0]: v["orders"] for k, v in got.items()} == truth
 
 
+def test_orders_by_hijri_month():
+    model = Model.load(ROOT / "examples" / "hijri.yaml")
+    with duckdb.connect() as db:
+        db.execute("CREATE TABLE orders (order_id INT, order_date DATE)")
+        db.execute("""INSERT INTO orders VALUES
+            (1, '2025-03-01'), (2, '2026-02-17'), (3, '2026-02-18'),
+            (4, '2026-02-18'), (5, '2026-03-01'), (6, '2026-03-20'), (7, '2026-03-21')""")
+        db.execute("CREATE TABLE dim_date (date DATE PRIMARY KEY, hijri_year INT, hijri_month INT)")
+        db.execute("""INSERT INTO dim_date VALUES
+            ('2025-03-01', 1446, 9), ('2026-02-17', 1447, 8), ('2026-02-18', 1447, 9),
+            ('2026-03-01', 1447, 9), ('2026-03-20', 1447, 10)""")
+
+        # Ramadan spans February and March in 1447. Keep it separate from Ramadan 1446.
+        q = Query(["orders"], ["hijri_month"])
+        assert rows(db, compile_query(model, q)) == [
+            ("1446-09", 1), ("1447-08", 1), ("1447-09", 3), ("1447-10", 1), (None, 1)
+        ]
+
+
 def test_dimension_from_two_measure_tables_lines_up(model, con):
     # revenue (order_lines) and orders (orders) both by channel and category is impossible for orders,
     # but by channel it works and lines up on the same keys.

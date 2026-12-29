@@ -134,6 +134,21 @@ dimensions:
 
 The full example is [`examples/retail.yaml`](examples/retail.yaml).
 
+### Group orders by Hijri month
+
+A single Hijri month can span two Gregorian months. In [`examples/hijri.yaml`](examples/hijri.yaml),
+`orders.order_date` joins to `dim_date.date`. The dimension combines `hijri_year` and
+`hijri_month` into a key such as `1447-09`, so each year's Ramadan has its own group.
+Leave off `time_grain: month`, which would truncate a Gregorian date.
+
+```bash
+qiyas sql examples/hijri.yaml -m orders -b hijri_month
+```
+
+To run the SQL, load a calendar such as [gulf-date-dim](https://github.com/usmanbilytica/gulf-date-dim)
+as `dim_date` alongside your orders. Use one row per date. Orders with no matching date
+appear in a single `NULL` group.
+
 ## Use it from Python
 
 ```python
